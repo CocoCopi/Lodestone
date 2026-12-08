@@ -47,6 +47,8 @@ object Repo {
     private val emptySince = mutableMapOf<String, Long>()
     private val restartQueue = mutableSetOf<String>()
     private val readyWhitelist = mutableSetOf<String>()
+    private val cancelledStarts = mutableSetOf<String>()
+    private val deletedServers = mutableSetOf<String>()
 
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -89,6 +91,8 @@ object Repo {
         }
         emptySince.remove(id)
         readyWhitelist.remove(id)
+        cancelledStarts.remove(id)
+        deletedServers.remove(id)
         updateServer(id) {
             it.copy(
                 status = ServerStatus.PREPARING,
@@ -120,6 +124,20 @@ object Repo {
                 }
             }
             result.onFailure { error ->
+                if (deletedServers.remove(id)) return@onFailure
+                if (cancelledStarts.remove(id)) {
+                    updateServer(id) {
+                        it.copy(
+                            status = ServerStatus.STOPPED,
+                            players = emptyList(),
+                            pingMs = 0,
+                            startedAt = null
+                        )
+                    }
+                    appendLog(id, "Engine start cancelled.", 1)
+                    if (_state.value.servers.none { it.isOnline || it.isBusy }) HostService.stopHosting(context)
+                    return@onFailure
+                }
                 updateServer(id) {
                     it.copy(
                         status = ServerStatus.CRASHED,
@@ -130,6 +148,16 @@ object Repo {
                 if (_state.value.servers.none { it.isOnline || it.isBusy }) HostService.stopHosting(context)
             }
             result.onSuccess {
+                if (deletedServers.remove(id)) {
+                    Engine.kill(id)
+                    Engine.deleteInstance(context, id)
+                    return@onSuccess
+                }
+                if (cancelledStarts.remove(id)) {
+                    appendLog(id, "Start cancelled while the engine was launching; stopping it.", 1)
+                    Engine.stop(id)
+                    return@onSuccess
+                }
                 appendLog(id, "Engine process is up. Waiting for the first status response…", 1)
                 refreshStats(id)
                 awaitOnline(id)
@@ -185,6 +213,12 @@ object Repo {
         val server = find(id) ?: return
         if (server.status == ServerStatus.STOPPED || server.status == ServerStatus.STOPPING) return
         if (!Engine.isRunning(id)) {
+            if (server.status == ServerStatus.PREPARING) {
+                cancelledStarts.add(id)
+                updateServer(id) { it.copy(status = ServerStatus.STOPPING) }
+                appendLog(id, "Cancelling the engine start…", 2)
+                return
+            }
             updateServer(id) {
                 it.copy(
                     status = ServerStatus.STOPPED,
@@ -228,6 +262,7 @@ object Repo {
         val intentional = server.status == ServerStatus.STOPPING || shouldRestart
         emptySince.remove(id)
         readyWhitelist.remove(id)
+        cancelledStarts.remove(id)
         if (intentional) {
             updateServer(id) {
                 it.copy(
@@ -278,8 +313,8 @@ object Repo {
         }
         appendLog(id, body, kind, echoTime = true, rawTime = extractTime(line))
 
-        val joined = Regex("""Player (\S+) joined the game""").find(body)
-        val left = Regex("""Player (\S+) left the game""").find(body)
+        val joined = Regex("""(?:Player\s+)?(\S+)(?:\s+has)?\s+joined the game""").find(body)
+        val left = Regex("""(?:Player\s+)?(\S+)(?:\s+has)?\s+left the game""").find(body)
         if (joined != null) {
             val name = joined.groupValues[1]
             updateServer(id) { s ->
@@ -425,6 +460,8 @@ object Repo {
         val context = appContext ?: return
         restartQueue.remove(id)
         readyWhitelist.remove(id)
+        cancelledStarts.remove(id)
+        deletedServers.add(id)
         Engine.kill(id)
         scope.launch(Dispatchers.IO) { Engine.deleteInstance(context, id) }
         _state.update { st ->
@@ -487,7 +524,13 @@ object Repo {
         updateServer(id) { it.copy(whitelist = names.distinct(), whitelistEnabled = enabled) }
         if (find(id)?.isOnline == true) readyWhitelist.add(id)
         applyWhitelist(id)
-        message(if (enabled) "Whitelist enabled" else "Whitelist disabled")
+        message(
+            when {
+                enabled && names.isEmpty() -> "Whitelist is on with no names: nobody can join"
+                enabled -> "Whitelist enabled"
+                else -> "Whitelist disabled"
+            }
+        )
         save()
     }
 
