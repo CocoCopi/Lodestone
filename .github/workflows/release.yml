@@ -1,0 +1,120 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build signed release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          SDKM=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > keystore.jks
+          cat > keystore.properties <<EOF
+          storeFile=keystore.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Inspect APK payload
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libcuberite.so|assets/server.zip|assets/settings.template.ini"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libcuberite.so"
+
+      - name: Prepare artifact
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Lodestone-2.0.0.apk
+          sha256sum Lodestone-2.0.0.apk > Lodestone-2.0.0.apk.sha256
+          ls -lh Lodestone-2.0.0.apk
+          cat Lodestone-2.0.0.apk.sha256
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lodestone-2.0.0
+          path: |
+            Lodestone-2.0.0.apk
+            Lodestone-2.0.0.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.0
+          name: Lodestone v2.0.0
+          body: |
+            ## Lodestone 2.0.0
+
+            A world host that runs a real Minecraft-compatible server on the phone itself.
+
+            **What actually happens**
+            - Bundles Cuberite, a native C++ Minecraft server, built for Android arm64-v8a.
+            - Unpacks the engine payload into app storage and runs it as a child process.
+            - Streams real stdout to the in-app console and forwards console commands over stdin.
+            - Answers Minecraft Server List Ping from the running engine, so status, MOTD, player counts and latency are live values.
+            - Snapshots the overworld, nether, end, settings, ranks and whitelist into real ZIP archives, then restores them.
+            - Detects the LAN address, so friends on the same network can connect immediately.
+
+            **Engine limits, stated plainly**
+            - Minecraft Java clients 1.8 through 1.14.4. Newer clients will not complete the handshake.
+            - The engine is Cuberite (GPLv3), not Paper, Purpur or vanilla. Plugin format is Lua, and the add-ons shown are the plugins shipped with the engine.
+            - Internet play needs a router port forward. There is no bundled tunneling service.
+            - Android 8.0 (API 26) or newer, arm64 device only.
+
+            **Install**
+            1. Download `Lodestone-2.0.0.apk`.
+            2. Allow installs from this source, then open Lodestone.
+            3. Write a world, press boot, and join from a Java client on the same Wi-Fi.
+
+            Lodestone is an independent project. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+          files: |
+            Lodestone-2.0.0.apk
+            Lodestone-2.0.0.apk.sha256
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true

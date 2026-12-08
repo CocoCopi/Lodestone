@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lodestone</string>
+    <string name="channel_name">World hosting</string>
+    <string name="channel_desc">Keeps your worlds running while Lodestone is in the background</string>
+</resources>
