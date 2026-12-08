@@ -65,6 +65,14 @@ jobs:
           unzip -l "$APK" | grep -E "lib/arm64-v8a/libcuberite.so|assets/server.zip|assets/settings.template.ini"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/libcuberite.so"
 
+      - name: Verify signature and manifest
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code"
+
       - name: Prepare artifact
         run: |
           cp app/build/outputs/apk/release/app-release.apk Lodestone-2.0.0.apk

@@ -132,6 +132,21 @@ object Repo {
     fun stopServer(id: String, reason: String? = null) {
         val server = find(id) ?: return
         if (server.status == ServerStatus.STOPPED || server.status == ServerStatus.STOPPING) return
+        if (!Engine.isRunning(id)) {
+            updateServer(id) {
+                it.copy(
+                    status = ServerStatus.STOPPED,
+                    players = emptyList(),
+                    pingMs = 0,
+                    startedAt = null,
+                    stopReason = reason ?: it.stopReason
+                )
+            }
+            appendLog(id, "Engine is not running; world marked offline.", 1)
+            if (_state.value.servers.none { it.isOnline || it.isBusy }) HostService.stopHosting(appContext)
+            save()
+            return
+        }
         updateServer(id) { it.copy(status = ServerStatus.STOPPING) }
         appendLog(id, "Sending stop to the engine…", 2)
         Engine.stop(id)
@@ -473,12 +488,17 @@ object Repo {
     fun createBackup(id: String) {
         val context = appContext ?: return
         val server = find(id) ?: return
-        if (server.status == ServerStatus.PREPARING) {
-            message("Wait for the world to finish booting")
+        if (server.isBusy) {
+            message("Wait for the world to settle first")
             return
         }
         appendLog(id, "Packing world, nether, end and settings…", 2)
         scope.launch(Dispatchers.IO) {
+            if (server.isOnline) {
+                Engine.sendCommand(id, "save-all")
+                appendLog(id, "Flushing live chunks before packing…", 0)
+                delay(900)
+            }
             runCatching {
                 Engine.createBackup(context, id, "Snapshot ${server.backups.size + 1}")
             }.onSuccess { backup ->
