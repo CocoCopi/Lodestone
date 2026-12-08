@@ -35,6 +35,7 @@ import com.cococopi.lodestone.model.Server
 import com.cococopi.lodestone.ui.theme.Ash
 import com.cococopi.lodestone.ui.theme.BasaltRaised
 import com.cococopi.lodestone.ui.theme.Copper
+import com.cococopi.lodestone.ui.theme.CopperBright
 import com.cococopi.lodestone.ui.theme.Ember
 import com.cococopi.lodestone.ui.theme.Field
 import com.cococopi.lodestone.ui.theme.Line
@@ -167,10 +168,10 @@ fun VaultScreen(state: AppState) {
             title = "Restore ${backup.name}?",
             body = "The current world, nether and end folders will be replaced by this snapshot. This cannot be undone.",
             confirmLabel = "Restore",
-            destructive = true
+            destructive = true,
+            onDismiss = { restoreTarget = null }
         ) {
             Repo.restoreBackup(server?.id.orEmpty(), backup)
-            restoreTarget = null
         }
     }
 
@@ -179,10 +180,10 @@ fun VaultScreen(state: AppState) {
             title = "Delete ${backup.name}?",
             body = "The archive is removed from this device. World data stays untouched.",
             confirmLabel = "Delete",
-            destructive = true
+            destructive = true,
+            onDismiss = { deleteTarget = null }
         ) {
             Repo.deleteBackup(server?.id.orEmpty(), backup)
-            deleteTarget = null
         }
     }
 }
