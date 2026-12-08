@@ -292,7 +292,7 @@ fun ConfirmDialog(
 fun ShareAddressDialog(address: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     LdDialog(
-        kicker = "Lan beacon",
+        kicker = "LAN beacon",
         title = "Share this world",
         onDismiss = onDismiss,
         actions = {

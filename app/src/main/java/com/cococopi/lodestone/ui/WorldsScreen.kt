@@ -102,7 +102,7 @@ fun WorldsScreen(
             Spacer(Modifier.width(1.dp))
             Box(Modifier.weight(1f).background(BasaltRaised)) {
                 AggregateCell(
-                    label = "PLAY TIME",
+                    label = "HOST TIME",
                     value = formatDuration(state.totalPlayMs),
                     accent = Ember
                 )

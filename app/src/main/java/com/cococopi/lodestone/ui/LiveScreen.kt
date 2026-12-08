@@ -124,7 +124,7 @@ fun LiveScreen(state: AppState) {
         Spacer(Modifier.height(14.dp))
 
         Panel(accent = Copper.copy(alpha = 0.4f)) {
-            SectionHead("01", "Lan beacon", "SHARE")
+            SectionHead("01", "LAN beacon", "SHARE")
             Spacer(Modifier.height(10.dp))
             AddressBar(serverAddress(state.lanIp, server)) {
                 copyText(context, "Lodestone address", serverAddress(state.lanIp, server))
