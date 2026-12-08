@@ -195,6 +195,9 @@ object Engine {
         }
         File(dir, "settings.ini").writeText(text)
         File(dir, "motd.txt").writeText(sanitize(motd))
+        File(dir, "webadmin.ini").writeText(
+            context.assets.open("webadmin.template.ini").bufferedReader().use { it.readText() }
+        )
     }
 
     private fun defaultToggles(): Map<String, Boolean> =
