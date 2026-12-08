@@ -258,7 +258,7 @@ object Engine {
         val folders = File(dir, "Plugins").listFiles()
             ?.filter { it.isDirectory }
             ?.map { it.name }
-            ?.sorted()
+            ?.sortedWith(compareBy({ it != "Core" }, { it != "ChatLog" }, { it }))
             .orEmpty()
         return folders.map { folder ->
             Addon(

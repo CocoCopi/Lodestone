@@ -2,7 +2,7 @@
 
 Lodestone hosts a real Minecraft-compatible server on an Android phone. It does not simulate a server: it ships a native server executable inside the APK, unpacks the server payload into app storage, launches the engine as a child process, and exposes the real process console, status ping, players and files.
 
-The interface is built around four slabs: **Worlds**, **Live**, **Forge** and **Vault**. No accounts, no subscriptions, no fake plans, no fabricated metrics.
+The interface is built around four slabs: **Worlds**, **Live**, **Forge** and **Vault**. No accounts, no subscriptions, no pricing tiers, no in-app purchases and no fabricated telemetry.
 
 ## What is real
 
@@ -74,6 +74,12 @@ app/src/main/jniLibs/arm64-v8a/
 ```
 
 World instances live in `filesDir/instances/<id>`; snapshots live in `filesDir/backups/<id>`.
+
+## Verification
+
+The release pipeline builds the signed APK, checks that `lib/arm64-v8a/libcuberite.so`, `assets/server.zip` and the settings template are present, verifies the APK signature with `apksigner` and prints the package, SDK and ABI metadata with `aapt`.
+
+The engine payload was smoke-tested on an Android 14 arm64 kernel: Cuberite generated all three worlds, answered a real Server List Ping with the configured MOTD, slot count and port, executed a console `say` command over stdin, and exited cleanly on `stop`. The web admin is written as disabled so only the game port is exposed.
 
 ## Engine attribution
 
