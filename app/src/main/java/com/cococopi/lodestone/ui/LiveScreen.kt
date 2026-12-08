@@ -159,6 +159,14 @@ fun LiveScreen(state: AppState) {
                     server.players.forEach { PlayerChip(it.name) }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "The console runs as the server operator. Use op <name>, kick <name> or whitelist add <name>.",
+                color = Ash,
+                fontFamily = SpaceGrotesk,
+                fontSize = 10.5.sp,
+                lineHeight = 15.sp
+            )
         }
 
         Spacer(Modifier.height(14.dp))

@@ -46,6 +46,7 @@ object Repo {
     private var ticks = 0
     private val emptySince = mutableMapOf<String, Long>()
     private val restartQueue = mutableSetOf<String>()
+    private val readyWhitelist = mutableSetOf<String>()
 
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -64,6 +65,7 @@ object Repo {
             seedFirstRun()
         }
         startTicker()
+        _state.value.servers.forEach { refreshStats(it.id) }
     }
 
     fun message(text: String) {
@@ -86,6 +88,7 @@ object Repo {
             return
         }
         emptySince.remove(id)
+        readyWhitelist.remove(id)
         updateServer(id) {
             it.copy(
                 status = ServerStatus.PREPARING,
@@ -125,6 +128,55 @@ object Repo {
                 }
                 appendLog(id, error.message ?: "Engine start failed", 3)
                 if (_state.value.servers.none { it.isOnline || it.isBusy }) HostService.stopHosting(context)
+            }
+            result.onSuccess {
+                appendLog(id, "Engine process is up. Waiting for the first status response…", 1)
+                refreshStats(id)
+                awaitOnline(id)
+            }
+        }
+    }
+
+    private fun awaitOnline(id: String) {
+        scope.launch {
+            val deadline = System.currentTimeMillis() + 5 * 60 * 1000L
+            while (isActive && System.currentTimeMillis() < deadline) {
+                val server = find(id) ?: return@launch
+                if (server.status != ServerStatus.PREPARING) return@launch
+                if (!Engine.isRunning(id)) return@launch
+                val info = withContext(Dispatchers.IO) {
+                    StatusPing.query("127.0.0.1", server.port, 1400)
+                }
+                if (info != null) {
+                    updateServer(id) {
+                        it.copy(
+                            status = ServerStatus.ONLINE,
+                            startedAt = System.currentTimeMillis(),
+                            pingMs = info.latencyMs,
+                            maxPlayers = if (info.max > 0) info.max else it.maxPlayers
+                        )
+                    }
+                    appendLog(id, "Server is live. Clients ${Engine.clientRange} can join.", 1)
+                    refreshStats(id)
+                    readyWhitelist.add(id)
+                    applyWhitelist(id)
+                    message("${server.name} is live")
+                    return@launch
+                }
+                delay(1000)
+            }
+            val server = find(id) ?: return@launch
+            if (server.status == ServerStatus.PREPARING) {
+                updateServer(id) {
+                    it.copy(
+                        status = ServerStatus.CRASHED,
+                        stopReason = "The engine did not answer status requests within 5 minutes."
+                    )
+                }
+                appendLog(id, "No status response after 5 minutes. Read the console tail for the first error.", 3)
+                Engine.stop(id)
+                if (_state.value.servers.none { it.isOnline || it.isBusy }) HostService.stopHosting(appContext)
+                save()
             }
         }
     }
@@ -175,6 +227,7 @@ object Repo {
         val shouldRestart = restartQueue.remove(id)
         val intentional = server.status == ServerStatus.STOPPING || shouldRestart
         emptySince.remove(id)
+        readyWhitelist.remove(id)
         if (intentional) {
             updateServer(id) {
                 it.copy(
@@ -271,6 +324,7 @@ object Repo {
             _state.update { it.copy(totalPlayMs = total) }
         }
         if (ticks % 10 == 0) save()
+        if (ticks % 15 == 0) refreshLanIp()
         applyBatterySaver()
         if (find(st.selectedId) == null && st.servers.isNotEmpty()) select(st.servers.first().id)
     }
@@ -296,7 +350,7 @@ object Repo {
                     maxPlayers = if (info.max > 0) info.max else it.maxPlayers
                 )
             }
-            if (emptySince[id] == null) applyWhitelist(id)
+            if (readyWhitelist.add(id)) applyWhitelist(id)
         }
     }
 
@@ -370,6 +424,7 @@ object Repo {
     fun deleteServer(id: String) {
         val context = appContext ?: return
         restartQueue.remove(id)
+        readyWhitelist.remove(id)
         Engine.kill(id)
         scope.launch(Dispatchers.IO) { Engine.deleteInstance(context, id) }
         _state.update { st ->
@@ -419,6 +474,7 @@ object Repo {
                 Engine.writeSettings(context, id, motd.ifBlank { server.motd }, maxPlayers, port, viewDistance, onlineMode)
             }
             if (server.isOnline) {
+                readyWhitelist.add(id)
                 applyWhitelist(id)
                 message("Saved. Restart the world to apply engine settings.")
             } else {
@@ -429,6 +485,7 @@ object Repo {
 
     fun setWhitelist(id: String, names: List<String>, enabled: Boolean) {
         updateServer(id) { it.copy(whitelist = names.distinct(), whitelistEnabled = enabled) }
+        if (find(id)?.isOnline == true) readyWhitelist.add(id)
         applyWhitelist(id)
         message(if (enabled) "Whitelist enabled" else "Whitelist disabled")
         save()

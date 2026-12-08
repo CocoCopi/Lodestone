@@ -6,7 +6,6 @@ import android.content.Context
 import com.cococopi.lodestone.model.Server
 import com.cococopi.lodestone.model.ServerStatus
 import com.cococopi.lodestone.ui.theme.Ash
-import com.cococopi.lodestone.ui.theme.Copper
 import com.cococopi.lodestone.ui.theme.Ember
 import com.cococopi.lodestone.ui.theme.Rust
 import com.cococopi.lodestone.ui.theme.Sage
@@ -60,11 +59,6 @@ fun ordinal(index: Int): String = String.format(Locale.US, "%02d", index + 1)
 
 fun serverAddress(lanIp: String, server: Server): String = "$lanIp:${server.port}"
 
-val reservedAddonNames = setOf(
-    "Core", "ChatLog", "Debuggers", "DumpInfo", "NetworkTest",
-    "HookNotify", "ProtectionAreas", "APIDump", "TestLuaRocks"
-)
-
 fun addonTitle(folder: String): String = when (folder) {
     "APIDump" -> "API Dump"
     "ChatLog" -> "Chat Log"
@@ -75,7 +69,3 @@ fun addonTitle(folder: String): String = when (folder) {
     "TestLuaRocks" -> "LuaRocks Test"
     else -> folder
 }
-
-fun engineTint(online: Boolean) = if (online) Sage else Copper
-
-val copperTint = Copper

@@ -8,8 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -17,6 +19,9 @@ import com.cococopi.lodestone.MainActivity
 import com.cococopi.lodestone.R
 
 class HostService : Service() {
+
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -26,6 +31,7 @@ class HostService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        acquireLocks()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         } else {
@@ -33,6 +39,43 @@ class HostService : Service() {
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        try {
+            wifiLock?.takeIf { it.isHeld }?.release()
+        } catch (_: Exception) {
+        }
+        try {
+            wakeLock?.takeIf { it.isHeld }?.release()
+        } catch (_: Exception) {
+        }
+        wifiLock = null
+        wakeLock = null
+        super.onDestroy()
+    }
+
+    private fun acquireLocks() {
+        if (wakeLock == null) {
+            try {
+                val power = getSystemService(PowerManager::class.java)
+                wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lodestone:cpu").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (wifiLock == null) {
+            try {
+                val wifi = applicationContext.getSystemService(WifiManager::class.java)
+                wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "lodestone:wifi").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun createChannel() {

@@ -126,7 +126,6 @@ fun CreateWorldDialog(
     onCreate: (name: String, worldName: String, motd: String, maxPlayers: Int, viewDistance: Int, onlineMode: Boolean, stopWhenEmpty: Boolean) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var worldName by remember { mutableStateOf("world") }
     var motd by remember { mutableStateOf("A world hosted from a phone") }
     var maxPlayers by remember { mutableStateOf(10) }
     var viewDistance by remember { mutableStateOf(8) }
@@ -140,14 +139,12 @@ fun CreateWorldDialog(
         actions = {
             LdButton("Cancel", onDismiss)
             LdButton("Create world", {
-                onCreate(name, worldName, motd, maxPlayers, viewDistance, onlineMode, stopWhenEmpty)
+                onCreate(name, "world", motd, maxPlayers, viewDistance, onlineMode, stopWhenEmpty)
                 onDismiss()
             }, filled = true)
         }
     ) {
         LdField("Display name", name, { name = it }, placeholder = "e.g. Basalt Keep")
-        Spacer(Modifier.height(12.dp))
-        LdField("World folder", worldName, { worldName = it }, mono = true, placeholder = "world")
         Spacer(Modifier.height(12.dp))
         LdField("MOTD", motd, { motd = it }, placeholder = "Message shown in the server list")
         Spacer(Modifier.height(12.dp))
